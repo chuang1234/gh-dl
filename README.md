@@ -7,6 +7,10 @@
 
 解决的问题很具体：国内直连 GitHub 下 release 包只有**几 KB/s**，换镜像能到 **10 MB/s**；`git clone` 直连要 44 秒的仓库，走镜像 **3.5 秒**。
 
+![img.png](img.png)
+
+![img_1.png](img_1.png)
+
 ## 文件
 
 | 文件 | 用途 |
