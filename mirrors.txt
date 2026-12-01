@@ -1,0 +1,15 @@
+# GitHub 加速镜像列表，一行一个，以 # 开头为注释
+# 脚本会逐个测速，只用最快且真实可用的那个，失效的源会自动跳过。
+# 想加新源直接往下写，格式必须是 https://域名/ （结尾带斜杠）
+
+# 实测在本机可用且最快（同时支持代理 api.github.com，可用于绕开 API 限流）
+https://gh-proxy.com/
+
+# 实测本机不通（保留备用，换网络环境可能可用）
+# https://ghfast.top/
+# https://ghproxy.net/
+
+# 常见候选，需要时自行取消注释测试
+# https://gh.llkk.cc/
+# https://github.moeyy.xyz/
+# https://ghproxy.1888866.xyz/
