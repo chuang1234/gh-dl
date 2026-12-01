@@ -1,15 +1,33 @@
-# GitHub 加速镜像列表，一行一个，以 # 开头为注释
+﻿# GitHub 加速镜像列表，一行一个，以 # 开头为注释
 # 脚本会逐个测速，只用最快且真实可用的那个，失效的源会自动跳过。
 # 想加新源直接往下写，格式必须是 https://域名/ （结尾带斜杠）
 
-# 实测在本机可用且最快（同时支持代理 api.github.com，可用于绕开 API 限流）
+# ===== 实测通过（资产字节数与官方完全一致 + git 协议可用）=====
+# 全部支持代理 api.github.com，能绕开 API 限流（github-proxy.lixxing.top 除外）
 https://gh-proxy.com/
+https://gh-proxy.org/
+https://ghm.078465.xyz/
+https://github-proxy.lixxing.top/
 
-# 实测本机不通（保留备用，换网络环境可能可用）
-# https://ghfast.top/
-# https://ghproxy.net/
-
-# 常见候选，需要时自行取消注释测试
-# https://gh.llkk.cc/
-# https://github.moeyy.xyz/
-# https://ghproxy.1888866.xyz/
+# ===== 实测不通，保留备用（换网络/换时间可能又活）=====
+# https://ghfast.top/                  连接超时
+# https://ghproxy.net/                连接超时
+# https://gh.llkk.cc/                 连接超时
+# https://github.moeyy.xyz/           连接超时
+# https://mirror.ghproxy.com/         连接超时（ghproxy.com 系已关停）
+# https://gh.zwy.one/                 连接超时
+#
+# ===== 实测返回网页而非文件，不是前缀代理，不要用 =====
+# https://ghproxy.cfd/                返回 HTML 页面
+# https://ghproxy.link/               返回 HTML 页面
+# https://mirror.ghproxy.cn/          返回 HTML 页面
+# https://gh-proxy.net/               返回 547 字节错误页
+# https://ghproxy.net/                返回 502 错误页
+# https://github.akams.cn/            是网页工具，不支持前缀拼接
+# https://moeyy.cn/gh-proxy/          是网页工具，404
+#
+# ===== 实测其他错误 =====
+# https://ghproxy.cc/                 证书域名不匹配
+# https://ghproxy.homeboyc.cn/        403 blocked
+# https://gh.ddlc.top/                429 / Cloudflare 1027
+# https://gh.s* / gh.*.top 类域名      多数已停止解析

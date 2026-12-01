@@ -104,24 +104,59 @@ gh-dl.bat -Url "https://github.com/owner/repo/releases/download/v1.0/x.zip"
 [Environment]::SetEnvironmentVariable("GITHUB_TOKEN","ghp_xxxx","User")
 ```
 
-编辑 `mirrors.txt` 加源，一行一个、以 `/` 结尾。当前环境实测：`gh-proxy.com` 可用且最快；
-`ghfast.top`、`ghproxy.net` 连不通（已注释保留）。**别信网上的推荐列表**，脚本每次都实测。
+编辑 `mirrors.txt` 加源，一行一个、以 `/` 结尾。**别信网上的推荐列表**，脚本每次都实测。
+
+2026-12-01 在本机逐项实测，判定标准是「资产字节数与官方完全一致」+「`git ls-remote` 返回的 HEAD
+与官方一致」，只有同时过关才写进清单：
+
+| 镜像 | 资产下载 | 代理 API | git 协议 | 6MB 实测速度 |
+|---|---|---|---|---|
+| `gh-proxy.org` | ✔ | ✔ | ✔ 1.5s | 2.71 MB/s |
+| `gh-proxy.com` | ✔ | ✔ | ✔ 3.3s | 0.28 MB/s（另一时段测到 4.5 MB/s） |
+| `github-proxy.lixxing.top` | ✔ | ✘ | ✔ 2.4s | 1.88 MB/s |
+| `ghm.078465.xyz` | ✔ | ✔ | ✔ 2.0s | 1.79 MB/s |
+
+落选的按原因分三类，`mirrors.txt` 里逐条记录了：
+
+- **连不通**：`ghfast.top`、`ghproxy.net`、`gh.llkk.cc`、`github.moeyy.xyz`、`mirror.ghproxy.com`（连接超时）
+- **返回网页而非文件**：`ghproxy.cfd`、`ghproxy.link`、`mirror.ghproxy.cn`、`gh-proxy.net`、
+  `github.akams.cn`、`moeyy.cn/gh-proxy` —— 这些是网页工具，不支持前缀拼接，拼上去只会拿到 HTML
+- **证书/网关错误**：`ghproxy.cc`（证书域名不匹配）、`ghproxy.homeboyc.cn`（403）、`gh.ddlc.top`（429）
+
 
 镜像站是第三方中转。安装程序、可执行文件建议下载后核对哈希；仓库代码请留意镜像可能存在的
 滞后或篡改风险，对安全敏感的代码优先直连。
 
-## 开发自检
+## 自检（不用敲命令）
+
+**双击 `自检.bat`，出菜单，按数字选。** 不需要记参数，也不需要开 PowerShell 窗口。
+
+```
+1  布局自检  （打印每个控件实际尺寸，不联网）
+2  功能自检  （列表 → 并行测速 → 下载 → 校验，约 10-30 秒）
+3  克隆自检  （镜像浅克隆一个测试仓库，约 20-40 秒）
+0  退出
+```
+
+菜单跑完会把 `gh-dl-ui.log` 的内容直接打到屏幕上，界面窗口执行完 2 秒后自动关闭。
+
+### 为什么不能直接双击 `.ps1`
+
+Windows 默认把 `.ps1` 关联到记事本，**双击只会打开文本，不会执行**——这是无数人第一次
+用 PowerShell 脚本时的困惑。加上系统默认的脚本执行策略（Restricted）会进一步拦截，
+所以本工具所有入口都是 `.bat`，由 `.bat` 用 `powershell -File` 正确调起脚本。
+
+如果确实想手敲命令，必须显式带解释器和参数（不能写 `.\gh-dl-ui.ps1`）：
 
 ```powershell
-# 布局自检：显示一次窗口并输出每个控件的实际尺寸
-.\gh-dl-ui.ps1 -NoShow
-
-# 功能自检：自动跑 列表 → 测速 → 下载
-.\gh-dl-ui.ps1 -AutoTest
-
-# 自动触发一次镜像克隆到指定目录
-.\gh-dl-ui.ps1 -AutoClone D:\tmp\clonetest
+powershell -NoProfile -ExecutionPolicy Bypass -File .\gh-dl-ui.ps1 -NoShow
+powershell -NoProfile -ExecutionPolicy Bypass -File .\gh-dl-ui.ps1 -AutoTest -AutoQuit
+powershell -NoProfile -ExecutionPolicy Bypass -File .\gh-dl-ui.ps1 -AutoClone D:\tmp\clonetest -AutoQuit
 ```
+
+`-AutoQuit` 是自检专用开关：流程跑完后自动关窗，方便批处理/脚本里无人值守调用。
+
+也可以直接给 `自检.bat` 传序号跳过菜单，便于批量调用：`自检.bat 2`、`自检.bat 3`。
 
 依赖系统自带 `curl.exe` 与 `git.exe`，无需额外安装；只读 GitHub，不改系统配置。
 `-AutoTest` / `-AutoClone` 会真的下载和克隆（产生实际流量与磁盘占用），介意请手动点按钮测试。

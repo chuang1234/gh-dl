@@ -6,7 +6,7 @@ gh-dl-ui.ps1 — GitHub 下载器（图形界面版）
 参数：-AutoTest  仅用于自检，自动跑一遍列表→测速→下载
 #>
 [CmdletBinding()]
-param([switch]$AutoTest, [switch]$NoShow, [string]$AutoClone)
+param([switch]$AutoTest, [switch]$NoShow, [string]$AutoClone, [switch]$AutoQuit)
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 的默认 TLS 版本可能不足，显式指定 1.2；PS7 下设置同样无害
@@ -323,6 +323,20 @@ function Set-Busy {
     $script:btnCancel.IsEnabled = $Busy
 }
 
+# 自检模式：任务跑完后延迟 2 秒自动关窗，方便命令行/批处理调用时无人值守
+function Schedule-Quit {
+    if (-not $AutoQuit) { return }
+    try {
+        $script:QuitTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:QuitTimer.Interval = [TimeSpan]::FromSeconds(2)
+        $script:QuitTimer.Add_Tick({
+            $script:QuitTimer.Stop()
+            try { $script:window.Close() } catch { }
+        })
+        $script:QuitTimer.Start()
+    } catch { }
+}
+
 $script:Ranked = @()      # 测速结果（按速度降序）
 $script:Assets = @()      # 当前版本的文件列表
 $script:ProbeItems = @()
@@ -342,7 +356,7 @@ function Start-Probe {
     foreach ($s in $Sources) {
         $tmp = [IO.Path]::GetTempFileName()
         $p = Start-Process -FilePath 'curl.exe' `
-            -ArgumentList "-s -L --max-time $Seconds -o `"$tmp`" `"$($s.Url)`"" `
+            -ArgumentList "-s -L --ssl-no-revoke --max-time $Seconds -o `"$tmp`" `"$($s.Url)`"" `
             -PassThru -WindowStyle Hidden
         $script:ProbeItems += [pscustomobject]@{
             Name = $s.Name; Url = $s.Url; Proc = $p; Tmp = $tmp; Done = $false; Size = 0
@@ -442,7 +456,7 @@ function Start-Download {
 
     Log "下载 $($asset.name)（$([math]::Round($asset.size/1MB,2)) MB）← $srcName"
     $p = Start-Process -FilePath 'curl.exe' `
-        -ArgumentList "-L -sS --retry 3 --retry-delay 2 --connect-timeout 20 -o `"$dst`" `"$srcUrl`"" `
+        -ArgumentList "-L -sS --ssl-no-revoke --retry 3 --retry-delay 2 --connect-timeout 20 -o `"$dst`" `"$srcUrl`"" `
         -PassThru -WindowStyle Hidden
 
     $script:DownloadJob = [pscustomobject]@{
@@ -486,12 +500,13 @@ function Finish-Download {
     $script:btnCancel.IsEnabled = $false
     $script:pb.IsIndeterminate = $false
 
-    if (-not (Test-Path -LiteralPath $j.Dst)) { Log "✗ 下载失败：文件未生成"; $script:lblStatus.Text = '失败'; return }
+    if (-not (Test-Path -LiteralPath $j.Dst)) { Log "✗ 下载失败：文件未生成"; $script:lblStatus.Text = '失败'; Schedule-Quit; return }
 
     $f = Get-Item -LiteralPath $j.Dst
     if ($j.Expected -gt 0 -and $f.Length -ne $j.Expected) {
         Log "✗ 大小不符（$($f.Length) / $($j.Expected)），可能被中断，请重试"
         $script:lblStatus.Text = '校验失败'
+        Schedule-Quit
         return
     }
     $hash = Get-Sha256 -Path $j.Dst
@@ -500,6 +515,7 @@ function Finish-Download {
     Log "✓ 下载完成 $($f.FullName)"
     Log "  大小 $($f.Length) 字节，校验通过"
     Log "  SHA256 $hash"
+    Schedule-Quit
 }
 
 $script:DlTimer.Add_Tick({
@@ -681,6 +697,7 @@ function Finish-Clone {
         $script:btnOpenDir.IsEnabled = $true
         $script:btnOpenDir.Tag = $j.Dest
         Remove-Item -LiteralPath $j.ErrFile -Force -ErrorAction SilentlyContinue
+        Schedule-Quit
         return
     }
 
@@ -700,7 +717,9 @@ function Finish-Clone {
     if ($modeItem -eq 2 -and -not $j.IsRetry) {
         Log "回退：改用直连重试一次"
         Start-Clone -Mode 'direct' -IsRetry
+        return
     }
+    Schedule-Quit
 }
 
 $script:CloneTimer.Add_Tick({

@@ -180,7 +180,7 @@ function Measure-Speed {
 
     $tmp = [IO.Path]::GetTempFileName()
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $raw = & curl.exe -s -L --max-time $Seconds -r 0-8388608 -o $tmp -w '%{http_code}|%{size_download}' $Target 2>$null
+    $raw = & curl.exe -s -L --ssl-no-revoke --max-time $Seconds -r 0-8388608 -o $tmp -w '%{http_code}|%{size_download}' $Target 2>$null
     $sw.Stop()
 
     $code = 0; $bytes = 0
@@ -332,7 +332,7 @@ Say "开始下载 → $dst"
 $ok = $false
 foreach ($cand in $ordered) {
     Say "  使用 $($cand.Name) …"
-    & curl.exe -L -sS --progress-bar --retry 3 --retry-delay 2 --connect-timeout 20 -o $dst $cand.Url
+    & curl.exe -L -sS --ssl-no-revoke --progress-bar --retry 3 --retry-delay 2 --connect-timeout 20 -o $dst $cand.Url
     if ($LASTEXITCODE -ne 0) { Say "  该源失败(exit $LASTEXITCODE)，换下一个"; continue }
 
     if ($assetInfo -and (Get-Item -LiteralPath $dst).Length -ne $assetInfo.size) {
