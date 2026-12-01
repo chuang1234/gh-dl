@@ -18,7 +18,7 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$script:Version = '2.1.0'
+$script:Version = '2.1.1'
 $script:MirrorFile = Join-Path $scriptDir 'mirrors.txt'
 $script:CacheDir = Join-Path $scriptDir '.cache'
 $script:LogFile = Join-Path $scriptDir 'gh-dl-ui.log'
@@ -151,7 +151,7 @@ function ConvertTo-GitUrl {
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GitHub 下载器 · gh-dl v2.1.0" Height="700" Width="960"
+        Title="GitHub 下载器 · gh-dl v2.1.1" Height="700" Width="960"
         WindowStartupLocation="CenterScreen" Background="#F3F4F6"
         FontFamily="Microsoft YaHei UI" FontSize="13" MinWidth="860" MinHeight="620">
   <Grid Margin="14">

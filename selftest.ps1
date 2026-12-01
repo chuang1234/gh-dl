@@ -121,7 +121,7 @@ function Invoke-CliTest {
 function Show-Menu {
     Write-Host ''
     Write-Host '=========================================' -ForegroundColor DarkCyan
-    Write-Host ' gh-dl v2.1.0 自检工具' -ForegroundColor White
+    Write-Host ' gh-dl v2.1.1 自检工具' -ForegroundColor White
     Write-Host '=========================================' -ForegroundColor DarkCyan
     Write-Host '  1  布局自检      （三个页签的控件尺寸，不联网）'
     Write-Host '  2  下载自检      （列表/测速/下载/校验，约 10-30 秒）'

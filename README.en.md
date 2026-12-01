@@ -1,4 +1,4 @@
-﻿# gh-dl v2.1.0 — GitHub downloader with mirror acceleration (Windows)
+﻿# gh-dl v2.1.1 — GitHub downloader with mirror acceleration (Windows)
 
 A tiny, dependency-free Windows tool that **speed-tests several GitHub mirror proxies in parallel** and then downloads a release asset or clones a repo through the fastest one. Direct GitHub access in mainland China often crawls at a few KB/s; through a working proxy it reaches ~10 MB/s.
 
@@ -7,7 +7,7 @@ A tiny, dependency-free Windows tool that **speed-tests several GitHub mirror pr
 
 No installation. Requires only the built-in PowerShell 5.1 (PowerShell 7 is optional) and `curl.exe`. Git is needed only for cloning.
 
-## What's new in v2.1.0
+## What's new in v2.1.1
 
 | Feature | GUI | CLI |
 |---|---|---|
