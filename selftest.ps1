@@ -75,20 +75,6 @@ function Invoke-FileTest {
     }
 }
 
-function Invoke-GitAccelTest {
-    Write-Host ''
-    Write-Host '>>> git 加速自检：在临时 git 配置文件里写入 insteadOf（不改你的 ~/.gitconfig）' -ForegroundColor Cyan
-    $cfg = Join-Path $env:TEMP 'ghdl-selftest-gitconfig'
-    Remove-Item -LiteralPath $cfg -Force -ErrorAction SilentlyContinue
-    $env:GIT_CONFIG_GLOBAL = $cfg
-    & $psExe -NoProfile -ExecutionPolicy Bypass -File $ui -AutoGitAccel -AutoQuit
-    Show-Log
-    if (Test-Path -LiteralPath $cfg) {
-        Write-Host '  写入结果：' -ForegroundColor Green
-        Get-Content -LiteralPath $cfg | ForEach-Object { Write-Host "    $_" }
-    }
-}
-
 function Invoke-CloneTest {
     $def = Join-Path $env:TEMP 'ghdl-selftest-clone'
     Write-Host ''
@@ -121,7 +107,7 @@ function Invoke-CliTest {
 function Show-Menu {
     Write-Host ''
     Write-Host '=========================================' -ForegroundColor DarkCyan
-    Write-Host ' gh-dl v2.4.1 自检工具' -ForegroundColor White
+    Write-Host ' gh-dl v2.4.10 自检工具' -ForegroundColor White
     Write-Host '=========================================' -ForegroundColor DarkCyan
     Write-Host '  1  布局自检      （三个页签的控件尺寸，不联网）'
     Write-Host '  2  下载自检      （列表/测速/下载/校验，约 10-30 秒）'
@@ -129,8 +115,8 @@ function Show-Menu {
     Write-Host '  4  批量自检      （排队下载 18 个 *.sig 小文件）'
     Write-Host '  5  版本列表自检  （拉取最近 20 个版本填进下拉框）'
     Write-Host '  6  仓库文件自检  （raw 通道下载单个源码文件）'
-    Write-Host '  7  git 加速自检  （写临时 git 配置，不动你的 ~/.gitconfig）'
-    Write-Host '  8  命令行版自检  （-ListTags / -File / -List）'
+
+    Write-Host '  7  命令行版自检  （-ListTags / -File / -List）'
     Write-Host '  0  退出'
     Write-Host ''
 }
@@ -149,8 +135,7 @@ function Invoke-Choice([string]$c) {
         '4' { Invoke-BatchTest }
         '5' { Invoke-VersionsTest }
         '6' { Invoke-FileTest }
-        '7' { Invoke-GitAccelTest }
-        '8' { Invoke-CliTest }
+        '7' { Invoke-CliTest }
         '0' { Write-Host '已退出。' -ForegroundColor DarkGray; exit 0 }
     }
 }

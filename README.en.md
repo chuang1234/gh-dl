@@ -1,4 +1,11 @@
-﻿# gh-dl v2.4.9 — GitHub downloader
+﻿# gh-dl v2.4.10 — GitHub downloader
+
+## Removed in v2.4.10: "write global git acceleration"
+
+- Both buttons and the underlying `url.insteadOf` logic are gone; the tool no longer touches `~/.gitconfig`.
+- Why: the tool never needed it — downloads and clones build the mirror prefix themselves. Its only effect was making *other* git commands go through the mirror, at the cost of proxying **push** as well (mirrors are read-only, so pushes fail with `No anonymous write access` and a mirror-host login prompt appears).
+- Existing users: the old entry may still sit in your `~/.gitconfig`; remove it with
+  `git config --global --unset-all url.https://gh-proxy.com/https://github.com/.insteadof`.
 
 ## New in v2.4.9: branch picker
 
@@ -6,6 +13,7 @@
 - `l0ng-ai/openidea` has **1287 branches**, so instead of stuffing them into the ComboBox the app opens a picker window: type `java` / `feat` / `fix` in the search box to filter live (virtualized list, capped at 600 shown with a `matched N / total M` label), the default branch is listed first and preselected, and double-click or `Use this branch` fills it in.
 - Leaving the field empty means the remote default branch; branches you pick are remembered in the dropdown (12 most recent, newest first).
 - With acceleration set to `Direct`, only github.com is queried; otherwise mirrors are tried in order and the error (including HTTP 429) is reported if all fail.
+
 ## Fixed in v2.4.8: "only these directories" never took effect
 
 - Symptom: with `Only these directories` checked and `java` filled in, the clone reported `✓ done` but the working tree held only the root-level files; the `java` folder never appeared.
@@ -92,7 +100,7 @@ No installation. Requires only the built-in PowerShell 5.1 (PowerShell 7 is opti
 | Resume — continue a half-downloaded file | ✔ automatic | `-Resume` |
 | Single-file download from a repo (raw channel, no API) | ✔ "Repo file" tab | `-File` / `-Ref` |
 | Sparse clone — fetch only a few subdirectories | ✔ | — |
-| Global git acceleration — `url.insteadOf` for all clones | ✔ write / undo | — |
+
 | SHA256 check against GitHub's published digest | ✔ | on by default, `-NoVerify` to skip |
 
 Verification is intentionally lenient in v2: GitHub's `size` / `digest` metadata is not always consistent with the served bytes (measured: a `.sig` reported 428 bytes while the real file was 440, digest also mismatched), so a mismatch now warns and keeps the file. Use `-Strict` for the old fail-fast behaviour.

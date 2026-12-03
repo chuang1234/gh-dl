@@ -7,7 +7,7 @@ gh-dl-ui.ps1 — GitHub 下载器（图形界面版）
 #>
 [CmdletBinding()]
 param([switch]$AutoTest, [switch]$NoShow, [string]$AutoClone, [switch]$AutoQuit,
-      [string]$AutoFile, [switch]$AutoVersions, [switch]$AutoBatch, [string]$AutoCloneSparse, [switch]$AutoGitAccel)
+      [string]$AutoFile, [switch]$AutoVersions, [switch]$AutoBatch, [string]$AutoCloneSparse)
 
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 的默认 TLS 版本可能不足，显式指定 1.2；PS7 下设置同样无害
@@ -18,7 +18,7 @@ Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$script:Version = '2.4.9'
+$script:Version = '2.4.10'
 $script:ProxyParam = @{}   # 空哈希占位：Invoke-RestMethod 用 @pp，代理功能已移除
 $script:MirrorFile = Join-Path $scriptDir 'mirrors.txt'
 $script:CacheDir = Join-Path $scriptDir '.cache'
@@ -234,7 +234,7 @@ function Remove-CustomMirror {
 }
 
 # 单实例：重复双击时只让第一个窗口起来，避免开出多个一模一样的界面
-if (-not ($AutoTest -or $AutoClone -or $AutoFile -or $AutoVersions -or $AutoBatch -or $AutoCloneSparse -or $AutoGitAccel)) {
+if (-not ($AutoTest -or $AutoClone -or $AutoFile -or $AutoVersions -or $AutoBatch -or $AutoCloneSparse)) {
     try {
         $script:SingleMutex = New-Object System.Threading.Mutex($false, 'Local\gh-dl-ui-single')
         if (-not $script:SingleMutex.WaitOne(0)) {
@@ -435,7 +435,7 @@ function Get-RateHint {
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GitHub 下载器 · gh-dl v2.4.9" Height="868" Width="1010"
+        Title="GitHub 下载器 · gh-dl v2.4.10" Height="868" Width="1010"
         WindowStartupLocation="CenterScreen" Background="#EEF2F8"
         FontFamily="Microsoft YaHei UI" FontSize="13" MinWidth="880" MinHeight="640">
   <Window.Resources>
@@ -806,9 +806,7 @@ function Get-RateHint {
             <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,10">
               <Button x:Name="btnClone" Content="开始克隆" Style="{StaticResource PrimaryBtn}" Margin="0,0,8,0"/>
               <Button x:Name="btnOpenDir" Content="打开目录" Margin="0,0,8,0" IsEnabled="False"/>
-              <Button x:Name="btnGitAccel" Content="写入 git 全局加速" Margin="18,0,8,0"
-                      ToolTip="在 ~/.gitconfig 里加 url.insteadOf，让所有 git clone/fetch 都自动走镜像"/>
-              <Button x:Name="btnGitAccelOff" Content="撤销加速" Margin="0,0,8,0"/>
+
             </StackPanel>
 
             <StackPanel Grid.Row="8" Grid.Column="0" Grid.ColumnSpan="3" VerticalAlignment="Bottom">
@@ -1020,7 +1018,7 @@ $window = [System.Windows.Markup.XamlReader]::Load($reader)
 foreach ($n in 'txtRepo','txtTag','txtAsset','lstAssets','txtOutDir','txtProbe','btnList','btnPickOut',
               'btnProbe','btnDownload','btnDownloadAll','btnCancel','pb','lblStatus','tabs','btnVersions','btnOpenOut','chkOnlyOs',
               'txtFileRepo','txtFileRef','txtFilePath','txtFileOut','btnPickFileOut','btnFileDownload','btnFileOpenDir','pbFile','lblFileStatus',
-              'txtCloneUrl','txtBranch','btnBranches','txtCloneDir','txtDepth','chkShallow','chkRecurse','cmbAccel','chkSparse','txtSparsePath','btnGitAccel','btnGitAccelOff',
+              'txtCloneUrl','txtBranch','btnBranches','txtCloneDir','txtDepth','chkShallow','chkRecurse','cmbAccel','chkSparse','txtSparsePath',
               'btnPickClone','btnClone','btnOpenDir','pbClone','lblCloneStatus',
               'txtLog','btnClear','pnlMirrorBuiltin','pnlMirrorCustom','txtNewMirror','btnAddMirror','lblMirrorState',
               'overlay','lblLoadTitle','lblLoadSub','loadBar') {
@@ -1041,7 +1039,7 @@ function Log {
 
 function Set-Busy {
     param([bool]$Busy)
-    foreach ($b in 'btnList','btnProbe','btnDownload','btnDownloadAll','btnVersions','btnBranches','btnFileDownload','btnClone','btnGitAccel','btnGitAccelOff') {
+    foreach ($b in 'btnList','btnProbe','btnDownload','btnDownloadAll','btnVersions','btnBranches','btnFileDownload','btnClone') {
         (Get-Variable -Name $b -Scope Script).Value.IsEnabled = -not $Busy
     }
     $script:btnCancel.IsEnabled = $Busy
@@ -2129,28 +2127,6 @@ function Show-VersionList {
 }
 
 
-function Set-GitAccel {
-    param([switch]$Remove)
-
-    try { $git = Get-GitExe } catch { Log "✗ $($_.Exception.Message)"; return }
-    $mirror = @(Get-MirrorList)[0]
-    $section = "url.$($mirror)https://github.com/"
-
-    if ($Remove) {
-        & $git config --global --remove-section $section 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) { Log "✓ 已撤销 git 全局加速（移除 $section）" }
-        else { Log "· 没有找到加速配置，无需撤销" }
-        return
-    }
-
-    & $git config --global "$section.insteadOf" 'https://github.com/' 2>&1 | Out-Null
-    if ($LASTEXITCODE -eq 0) {
-        Log "✓ 已写入 git 全局加速：https://github.com/ → $mirror"
-        Log "  之后任何 git clone / fetch / pull 都会自动走镜像，不用再手动加前缀"
-    } else {
-        Log "✗ 写入失败（exit $LASTEXITCODE）"
-    }
-}
 # ============ 事件绑定 ============
 $script:txtOutDir.Text = Join-Path $env:USERPROFILE 'Downloads'
 $script:txtCloneDir.Text = Join-Path $env:USERPROFILE 'source\repos'
@@ -2420,8 +2396,7 @@ $script:btnFileOpenDir.Add_Click({
     }
 })
 
-$script:btnGitAccel.Add_Click({ Set-GitAccel })
-$script:btnGitAccelOff.Add_Click({ Set-GitAccel -Remove })
+
 
 $script:btnCancel.Add_Click({
     if ($script:DownloadJob -and -not $script:DownloadJob.Proc.HasExited) {
@@ -2543,20 +2518,6 @@ if ($AutoBatch) {
     $script:autoBatchTimer = $tb
     $tb.Start()
 }
-# ---------- 自检：git 全局加速 ----------
-if ($AutoGitAccel) {
-    $script:tabs.SelectedIndex = 0
-    $tga = New-Object System.Windows.Threading.DispatcherTimer
-    $tga.Interval = [TimeSpan]::FromSeconds(1)
-    $tga.Add_Tick({
-        $script:autoGitTimer.Stop()
-        Log '【自检】触发「写入 git 全局加速」'
-        $script:btnGitAccel.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent))
-        Schedule-Quit
-    })
-    $script:autoGitTimer = $tga
-    $tga.Start()
-}
 Log "gh-dl v$($script:Version) 就绪。镜像源：$((Get-MirrorList) -join ', ')"
 Log "Git：$((Get-Command git.exe -ErrorAction SilentlyContinue).Source)"
 
@@ -2593,7 +2554,7 @@ if ($NoShow) {
     $names = 'txtRepo','txtTag','txtAsset','lstAssets','txtOutDir','txtProbe','btnList','btnPickOut',
              'btnProbe','btnDownload','btnDownloadAll','btnVersions','btnCancel','pb','lblStatus','tabs','btnOpenOut','chkOnlyOs',
              'txtFileRepo','txtFileRef','txtFilePath','txtFileOut','btnPickFileOut','btnFileDownload','btnFileOpenDir','pbFile','lblFileStatus',
-             'txtCloneUrl','txtBranch','btnBranches','txtCloneDir','txtDepth','chkShallow','chkRecurse','cmbAccel','chkSparse','txtSparsePath','btnGitAccel','btnGitAccelOff',
+             'txtCloneUrl','txtBranch','btnBranches','txtCloneDir','txtDepth','chkShallow','chkRecurse','cmbAccel','chkSparse','txtSparsePath',
              'btnPickClone','btnClone','btnOpenDir','pbClone','lblCloneStatus','txtLog','btnClear'
     $measure = {
         param($label)

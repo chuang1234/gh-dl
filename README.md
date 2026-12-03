@@ -1,4 +1,12 @@
-﻿# gh-dl v2.4.9 — GitHub 加速下载与克隆工具
+﻿# gh-dl v2.4.10 — GitHub 加速下载与克隆工具
+
+## v2.4.10 删除：「写入 git 全局加速 / 撤销加速」
+
+- 删掉了这两个按钮和整套 `url.insteadOf` 逻辑，工具不再碰 `~/.gitconfig`。
+- 原因：对工具本身毫无必要——下载和克隆都是自己拼镜像前缀；它唯一的作用是让 gh-dl 之外的 git 命令也走镜像，代价是 **push 被一起代理**（镜像只读，必然 `No anonymous write access`，还会弹镜像站的登录框）。
+- 老用户注意：之前点过的人，旧配置仍留在 `~/.gitconfig` 里，清理：
+  `git config --global --unset-all url.https://gh-proxy.com/https://github.com/.insteadof`
+- `自检.bat` 的「git 加速自检」同步移除，菜单变成 7 项（命令行版自检为 7）。
 
 ## v2.4.9 新增：「查询分支」按钮
 
@@ -6,6 +14,7 @@
 - 实测 `l0ng-ai/openidea` 有 **1287 个分支**，所以没有往 ComboBox 里硬塞，而是弹一个独立的选择窗口：顶部搜索框输入 `java` / `feat` / `fix` 实时过滤（虚拟化列表，600 条封顶并显示「命中 N / 共 M」），默认分支排第一并预先选中，双击或点「使用此分支」回填。
 - 分支留空 = 用远端默认分支；选过的分支会记进下拉框（最多 12 个，最近的在前）。
 - 「加速方式」选「直连」时只请求 github.com；否则先按镜像列表逐个尝试，全失败才报错（429 限流会明确写出来）。
+
 ## v2.4.8 修复：「只取指定目录」其实没生效
 
 - 症状：勾上「只取指定目录」填 `java`，克隆完成日志写 `✓ 克隆完成`，但工作区只有根目录那几十个文件，`java` 目录根本没下来。
@@ -94,7 +103,7 @@
 | 断点续传（下了一半接着下，不重来） | ✔ 自动识别半截文件 | `-Resume` |
 | 仓库单文件下载（raw 通道，不依赖 API） | ✔ 新增「下载仓库文件」页 | `-File` / `-Ref` |
 | 稀疏克隆（大仓库只取几个子目录） | ✔ 「只取指定目录」 | —（用 GUI） |
-| git 全局加速（一条配置让所有 clone 都走镜像） | ✔ 写入 / 撤销按钮 | —（用 GUI） |
+
 | SHA256 校验（比对 GitHub 发布的 digest） | ✔ 完成后打印 | 默认校验，`-NoVerify` 跳过 |
 
 校验策略在 v2 里放宽了一点：**GitHub 的 `size` / `digest` 字段并不总是和实际字节一致**（实测同一仓库的 `.sig` 元数据报 428 字节、实际 440 字节，SHA256 也对不上），
@@ -159,9 +168,7 @@
    等价于 `git clone --filter=blob:none --sparse` + `git sparse-checkout set`。
    实测 `l0ng-ai/openidea` 只取 `.github` 时 `.git` 只有 1.7 MB。
    注意 git 的 cone 模式总会带上仓库根目录的文件，但其他目录的内容不会下载。
-7. **写入 git 全局加速**：在 `~/.gitconfig` 里加一条 `url.insteadOf`，
-   之后任何 `git clone` / `fetch` / `pull` 都自动走镜像，不用再手动拼前缀；
-   点 **撤销加速** 即可原样移除（只删自己写的那一节，不动其他配置）。
+
 
 克隆过程实时显示阶段（服务端打包 / 接收对象 / 整理增量 / 检出工作区）、已接收 MB、速度与耗时，
 进度条在能拿到百分比时显示确定进度。完成后可一键打开目录。
@@ -255,8 +262,8 @@ gh-dl.bat -Url "https://github.com/owner/repo/releases/download/v1.0/x.zip"
 4  批量自检      （排队下载 18 个 *.sig 小文件）
 5  版本列表自检  （拉 20 个版本填进下拉框）
 6  仓库文件自检  （raw 通道下载单个源码文件）
-7  git 加速自检  （写临时 git 配置，不动真实 ~/.gitconfig）
-8  命令行版自检  （-ListTags / -File / -List）
+
+7  命令行版自检  （-ListTags / -File / -List）
 0  退出
 ```
 
@@ -277,8 +284,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\gh-dl-ui.ps1 -AutoClone D:
 ```
 
 `-AutoQuit` 是自检专用开关：流程跑完后自动关窗，方便批处理/脚本里无人值守调用。
-v2 另加了 `-AutoBatch` / `-AutoVersions` / `-AutoFile <目录>` / `-AutoCloneSparse <目录>` / `-AutoGitAccel`，
-供 `自检.bat` 的 4-7 项直接调用。
+v2 另加了 `-AutoBatch` / `-AutoVersions` / `-AutoFile <目录>` / `-AutoCloneSparse <目录>`，
+供 `自检.bat` 的 4-6 项直接调用。
 
 也可以直接给 `自检.bat` 传序号跳过菜单，便于批量调用：`自检.bat 2`、`自检.bat 3`。
 

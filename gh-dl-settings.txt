@@ -1,0 +1,20 @@
+﻿# gh-dl 界面设置，删掉本文件即恢复默认
+repo=l0ng-ai/openidea
+tag=latest
+asset=*x64-setup.exe
+outdir=C:\Users\42926\Downloads
+probe=5
+onlyThisOs=1
+fileRepo=l0ng-ai/openidea
+fileRef=HEAD
+filePath=package.json
+fileOut=C:\Users\42926\Downloads
+cloneUrl=l0ng-ai/openidea
+branch=
+cloneDir=C:\Users\42926\source\repos
+depth=1
+shallow=1
+recurse=0
+accel=0
+sparse=0
+sparsePath=
