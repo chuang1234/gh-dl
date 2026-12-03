@@ -1,5 +1,5 @@
 ﻿<#
-gh-dl.ps1 - GitHub 多镜像测速下载 / 克隆器  （v2.1.1）
+gh-dl.ps1 - GitHub 多镜像测速下载 / 克隆器  （v2.4.9）
 作者：为你的实际网络环境定制（GitHub 直连约 9KB/s，走镜像约 10MB/s）
 
 常用示例：
@@ -103,19 +103,56 @@ $defaultMirrors = @(
     'https://gh-proxy.com/'
 )
 
-if (Test-Path -LiteralPath $MirrorFile) {
-    $mirrors = Get-Content -LiteralPath $MirrorFile -Encoding UTF8 |
-        ForEach-Object { $_.Trim() } |
-        Where-Object { $_ -and -not $_.StartsWith('#') -and $_ -match '^https?://' }
-} else {
-    $mirrors = $defaultMirrors
+function Read-MirrorFile {
+    param([string]$Path)
+    $out = @()
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
+    foreach ($ln in @(Get-Content -LiteralPath $Path -Encoding UTF8)) {
+        $s = $ln.Trim()
+        if (-not $s -or $s.StartsWith('#') -or $s -notmatch '^https?://') { continue }
+        $n = $s.TrimEnd('/') + '/'
+        $out += $n
+    }
+    return @($out)
 }
+
+$userMirrorFile = Join-Path $scriptDir 'mirrors-user.txt'
+$offMirrorFile = Join-Path $scriptDir 'mirrors-off.txt'
+
+$offList = @(Read-MirrorFile $offMirrorFile)
+$builtin = @(Read-MirrorFile $MirrorFile)
+$custom = @(Read-MirrorFile $userMirrorFile)
+if (-not $builtin) { $builtin = $defaultMirrors }
+$mirrors = @($builtin + $custom | Where-Object { $offList -notcontains $_ } | Select-Object -Unique)
 if (-not $mirrors) { $mirrors = $defaultMirrors }
 # 保证以 / 结尾，方便拼地址
 $mirrors = @($mirrors | ForEach-Object { if ($_ -match '/$') { $_ } else { "$_/" } })
 
 # ---------- GitHub API ----------
 $script:cacheDir = Join-Path $scriptDir '.cache'
+
+# 把 https://github.com/owner/repo(.git)、git@github.com:owner/repo 统一成 owner/repo
+function ConvertTo-RepoSlug([string]$s) {
+    if (-not $s) { return $s }
+    $s = $s.Trim()
+    if ($s -match 'github\.com[:/]+([^/\s]+)/([^/\s]+)') { $s = "$($Matches[1])/$($Matches[2])" }
+    $s = $s.TrimEnd('/') -replace '\.git$', ''
+    return $s
+}
+
+function Test-RateLimited([string]$msg) {
+    if (-not $msg) { return $false }
+    return ($msg -match 'rate limit' -or $msg -match '403' -or $msg -match '已禁止' -or $msg -match 'Forbidden')
+}
+
+function Get-RateHint {
+    if ($script:RateLimitReset) {
+        $min = [math]::Round((([datetime]$script:RateLimitReset) - (Get-Date)).TotalMinutes, 0)
+        if ($min -lt 0) { $min = 0 }
+        return "（GitHub 按出口 IP 限流，匿名 60 次/小时，约 $($script:RateLimitReset.ToString('HH:mm')) 恢复，还剩 $min 分钟）"
+    }
+    return "（GitHub 按出口 IP 限流，匿名 60 次/小时，通常几分钟到一小时恢复）"
+}
 
 function Get-ApiHeaders {
     $headers = @{
@@ -138,7 +175,16 @@ function Invoke-GhApi {
     $errMsg = ''
     foreach ($uri in $uris) {
         try { return (Invoke-RestMethod -Uri $uri -Headers $headers -TimeoutSec $TimeoutSec) }
-        catch { $errMsg = $_.Exception.Message }
+        catch {
+            $errMsg = $_.Exception.Message
+            try {
+                $resp = $_.Exception.Response
+                if ($resp -and $resp.Headers) {
+                    $rv = $resp.Headers['X-RateLimit-Reset']
+                    if ($rv) { $script:RateLimitReset = [DateTimeOffset]::FromUnixTimeSeconds([long]$rv).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss') }
+                }
+            } catch { }
+        }
     }
     $script:LastApiError = $errMsg
     return $null
@@ -182,13 +228,13 @@ function Get-GhRelease {
             Say "  原因: $($script:LastApiError)"
             return (Get-Content -LiteralPath $cachePath -Raw -Encoding UTF8 | ConvertFrom-Json).release
         }
-        if ($script:LastApiError -match 'rate limit') {
+        if (Test-RateLimited $script:LastApiError) {
             Fail @"
-GitHub API 被限流（未登录状态下按 IP 计数，共用出口很容易打满）。
+GitHub API 被限流 $(Get-RateHint)
 三个办法任选其一：
   1. 设置环境变量 GITHUB_TOKEN=<你的 token> 后重跑，配额提到 5000/小时；
-  2. 过一小时再试，或等自动缓存生效；
-  3. 直接用 -Url 指定完整下载链接，这条路完全不依赖 API。
+  2. 等限流窗口重置后再试（上面已给出大概时间），或等本地缓存生效；
+  3. 直接用 -Url 指定完整下载链接，或改用 -Clone，这两条路完全不依赖 API。
 "@
         }
         Fail "获取版本信息失败: $($script:LastApiError)"
@@ -208,7 +254,7 @@ function Get-GhTagList {
     Say "查询最近 $Count 个版本：$Repository"
     $all = Invoke-GhApi -PathAndQuery "repos/$Repository/releases?per_page=$Count"
     if (-not $all) {
-        if ($script:LastApiError -match 'rate limit') { Fail "GitHub API 被限流：$($script:LastApiError)" }
+        if (Test-RateLimited $script:LastApiError) { Fail "GitHub API 被限流 $(Get-RateHint)：$($script:LastApiError)" }
         Fail "获取版本列表失败: $($script:LastApiError)"
     }
     Say ''
@@ -429,6 +475,70 @@ function Invoke-DownloadOne {
     return $true
 }
 
+# 用仓库压缩包（archive/HEAD.zip）做 5 秒吞吐测试：比 ls-remote 更能反映真实下载速度
+# 用仓库压缩包（archive/HEAD.zip）做 5 秒吞吐测试，比 ls-remote 更能反映真实下载速度
+function Measure-GitSource {
+    param([string]$PlainUrl, [int]$TimeoutSec = 5)
+
+    $base = $PlainUrl -replace '\.git$', ''
+    $zipUrl = "$base/archive/HEAD.zip"
+    $curl = if ($script:curl) { $script:curl } else { 'curl.exe' }
+
+    $cands = @()
+    if ($base -match '^https://github\.com/') {
+        foreach ($m in $mirrors) {
+            $cands += [pscustomobject]@{ Label = $m.TrimEnd('/'); ZipUrl = "$m$zipUrl" }
+        }
+    }
+    $cands += [pscustomobject]@{ Label = '直连 github.com'; ZipUrl = $zipUrl }
+
+    $tmp = Join-Path $env:TEMP ("ghdl-spd-" + [guid]::NewGuid().ToString('N').Substring(0, 6))
+    New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+    $jobs = New-Object System.Collections.ArrayList
+    $i = 0
+    foreach ($c in $cands) {
+        $i++
+        $out = Join-Path $tmp "o$i.txt"
+        try {
+            # 注意：这里必须用单字符串形式的 ArgumentList，数组形式下 -o 会失效、整个仓库会灌进标准输出
+            $p = Start-Process -FilePath $curl -PassThru -WindowStyle Hidden -RedirectStandardOutput $out `
+                -ArgumentList ('-s -o NUL --max-time ' + $TimeoutSec + ' --ssl-no-revoke -w "%{size_download} %{time_total} %{speed_download}" ' + $c.ZipUrl)
+            [void]$jobs.Add([pscustomobject]@{ Label = $c.Label; Proc = $p; Out = $out })
+        } catch { }
+    }
+
+    $deadline = (Get-Date).AddSeconds($TimeoutSec + 4)
+    while ((Get-Date) -lt $deadline) {
+        if (@($jobs | Where-Object { -not $_.Proc.HasExited }).Count -eq 0) { break }
+        Start-Sleep -Milliseconds 150
+    }
+
+    $res = @()
+    foreach ($jb in $jobs) {
+        if (-not $jb.Proc.HasExited) { try { $jb.Proc.Kill() } catch { } }
+        $bytes = 0.0; $sec = 0.0; $spd = 0.0
+        try {
+            $txt = Get-Content -LiteralPath $jb.Out -Raw -ErrorAction SilentlyContinue
+            if ($txt -match '([\d.]+)\s+([\d.]+)\s+([\d.]+)') {
+                $bytes = [double]$Matches[1]; $sec = [double]$Matches[2]; $spd = [double]$Matches[3]
+            }
+        } catch { }
+        if ($bytes -gt 0) {
+            $kbps = [math]::Round($spd / 1KB, 0)
+            $cloneUrl = if ($jb.Label -eq '直连 github.com') { $PlainUrl } else { "$($jb.Label)/$PlainUrl" }
+            $res += [pscustomobject]@{
+                Label = $jb.Label; KbPerSec = $kbps; GotKB = [math]::Round($bytes / 1KB, 0); Url = $cloneUrl
+            }
+        }
+    }
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+
+    # 低于 50 KB/s 视为不可用（gh-proxy.com 就常卡在这个水平）；全都不行时全留下交给后续兜底
+    $fast = @($res | Where-Object { $_.KbPerSec -ge 50 } | Sort-Object KbPerSec -Descending)
+    if ($fast.Count -gt 0) { return $fast }
+    return @($res | Sort-Object KbPerSec -Descending)
+}
+
 # ---------- 克隆 ----------
 function Invoke-Clone {
     param([string]$Spec, [string]$Mode = 'mirror')
@@ -442,7 +552,18 @@ function Invoke-Clone {
 
     $url = $plain
     if ($Mode -eq 'mirror') {
-        if ($plain -match '^https://github\.com/(.+)$') { $url = "$($mirrors[0])$plain" }
+        if ($plain -match '^https://github\.com/(.+)$') {
+            Say "克隆源测速中（各镜像与直连并行下载仓库压缩包，各 5 秒）…"
+            $probe = @(Measure-GitSource -PlainUrl $plain)
+            if ($probe.Count -eq 0) {
+                Warn "所有源都没响应，先用第一个镜像试"
+                $url = "$($mirrors[0])$plain"
+            } else {
+                foreach ($b in $probe) { Say ("  {0,-34} {1,7} KB/s（5 秒内测 {2} KB）" -f $b.Label, $b.KbPerSec, $b.GotKB) }
+                $url = $probe[0].Url
+                Say ("  选中最快：{0}" -f $probe[0].Label)
+            }
+        }
         else { Warn "该地址不是 github.com，无法走镜像，改为直连"; $url = $plain }
     }
 
@@ -483,6 +604,9 @@ function Invoke-Clone {
 }
 
 # ---------- 入口 ----------
+if ($Clone) { $Clone = ConvertTo-RepoSlug $Clone }
+if ($Repo)  { $Repo  = ConvertTo-RepoSlug $Repo }
+
 if ($Clone) {
     Invoke-Clone -Spec $Clone -Mode 'mirror'
     exit 0
